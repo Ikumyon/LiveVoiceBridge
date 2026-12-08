@@ -88,7 +88,9 @@ def inspect_distribution(stage: Path, distribution: Path, version: str, windows:
     if not windows and not os.access(executable, os.X_OK):
         raise ValueError("Linux executable permission is missing.")
     internal = distribution / "_internal"
-    if not windows:
+    if windows:
+        inspect_windows_qt(internal)
+    else:
         inspect_fcitx(stage, distribution, python)
     archive_check = (
         "import json, sys; from PyInstaller.archive.readers import CArchiveReader; "
@@ -133,6 +135,41 @@ def inspect_distribution(stage: Path, distribution: Path, version: str, windows:
             raise ValueError(f"Bundled Qwen source differs: {path}")
 
 
+def inspect_windows_qt(internal: Path) -> None:
+    required = (
+        "PySide6/QtGui.pyd",
+        "PySide6/Qt6Gui.dll",
+        "PySide6/plugins/platforms/qwindows.dll",
+        "shiboken6/Shiboken.pyd",
+    )
+    missing = [name for name in required if not (internal / name).is_file() or not (internal / name).stat().st_size]
+    if not any(path.stat().st_size for path in internal.rglob("shiboken6.abi3.dll") if path.is_file()):
+        missing.append("shiboken6.abi3.dll")
+    if missing:
+        raise ValueError(f"Windows Qt runtime files are missing: {', '.join(missing)}")
+
+
+def verify_qt_environment(context: ProjectEnvironment) -> None:
+    check = """
+from importlib.metadata import distribution
+
+packages = {
+    "PySide6-Essentials": ("PySide6/__init__.py", "PySide6/_config.py", "PySide6/_git_pyside_version.py"),
+    "shiboken6": ("shiboken6/__init__.py",),
+}
+missing = []
+for package, paths in packages.items():
+    installed = distribution(package)
+    for path in paths:
+        file = installed.locate_file(path)
+        if not file.is_file() or not file.stat().st_size:
+            missing.append(path)
+if missing:
+    raise SystemExit("Incomplete Qt installation in the build environment: " + ", ".join(missing))
+"""
+    run([context.python, "-c", check], context.root, context.env)
+
+
 def verify_native(context: ProjectEnvironment) -> None:
     check = """
 from pathlib import Path
@@ -167,6 +204,7 @@ def build_rust(context: ProjectEnvironment) -> None:
 def build_python(context: ProjectEnvironment) -> Path:
     project = tomllib.loads((context.root / "pyproject.toml").read_text(encoding="utf-8"))["project"]
     ensure_dependencies(context, "package", update=True)
+    verify_qt_environment(context)
     verify_native(context)
     generate(context.root, context.python, force=True)
     if not context.windows:

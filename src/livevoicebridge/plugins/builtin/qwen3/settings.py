@@ -22,13 +22,19 @@ class QwenPage:
         self._prepare = self.widget.findChild(QPushButton, "setupButton")
         self._restart = self.widget.findChild(QPushButton, "restartButton")
         self._prepare.clicked.connect(self._open_setup)
-        self._restart.clicked.connect(self.runtime.restart)
+        self._restart.clicked.connect(self._restart_runtime)
         self._details.toggled.connect(self._log.setVisible)
         self._timer = QTimer(self.widget)
         self._timer.setInterval(500)
         self._timer.timeout.connect(self._refresh)
         self._timer.start()
         self._refresh()
+
+    def _restart_runtime(self):
+        if self.provider._current is None:
+            self.provider.configure(self._read_config())
+        else:
+            self.runtime.restart()
 
     def _open_setup(self):
         if self._setup is not None:

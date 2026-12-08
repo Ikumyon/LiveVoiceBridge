@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256" role="img" aria-labelledby="title">
+  <title id="title">LiveVoiceBridge — Bridge Rail</title>
+  <defs>
+    <linearGradient id="tile" x1="20" y1="16" x2="238" y2="252" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#174b80"/>
+      <stop offset=".53" stop-color="#1265a4"/>
+      <stop offset="1" stop-color="#10274c"/>
+    </linearGradient>
+    <linearGradient id="bridge" x1="62" y1="65" x2="200" y2="150" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#ffffff"/>
+      <stop offset=".52" stop-color="#eaf6ff"/>
+      <stop offset="1" stop-color="#a6dcfa"/>
+    </linearGradient>
+    <linearGradient id="audio" x1="86" y1="150" x2="163" y2="208" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#d5fbff"/>
+      <stop offset="1" stop-color="#65d8e6"/>
+    </linearGradient>
+  </defs>
+  <rect x="8" y="8" width="240" height="240" rx="58" fill="url(#tile)"/>
+  <rect x="9" y="9" width="238" height="238" rx="57" fill="none" stroke="#ffffff" stroke-opacity=".18" stroke-width="2"/>
+  <path d="M45 145c22-28 50-45 83-45s61 17 83 45" fill="none" stroke="#071e4a" stroke-opacity=".36" stroke-width="28" stroke-linecap="round" transform="translate(0 7)"/>
+  <path d="M53 110c22-22 47-34 75-34s53 12 75 34" fill="none" stroke="url(#bridge)" stroke-width="9" stroke-linecap="round"/>
+  <path d="M83 85V68m0 18v27m90-28V68m0 18v27" fill="none" stroke="url(#bridge)" stroke-width="12" stroke-linecap="round"/>
+  <path d="M45 145c22-28 50-45 83-45s61 17 83 45" fill="none" stroke="url(#bridge)" stroke-width="23" stroke-linecap="round"/>
+  <path d="M74 177h23l13-12 18 26 18-26 13 12h23" fill="none" stroke="url(#audio)" stroke-width="11" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

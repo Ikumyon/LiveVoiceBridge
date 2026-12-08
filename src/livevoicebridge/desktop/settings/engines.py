@@ -271,8 +271,8 @@ class PluginEditor(QObject):
         self._error = window.findChild(QLabel, "pluginErrorLabel")
         self._table.verticalHeader().setVisible(False)
         header = self._table.horizontalHeader()
-        header.setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
-        header.setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
+        header.setStretchLastSection(False)
+        header.setSectionResizeMode(QHeaderView.ResizeMode.Interactive)
         self._table.setRowCount(len(plugins.inventory))
         for row, plugin in enumerate(plugins.inventory):
             selected = self._values.get(plugin.id, plugin.builtin)
@@ -294,6 +294,10 @@ class PluginEditor(QObject):
                 1,
             ):
                 self._table.setItem(row, column, QTableWidgetItem(value))
+        self._table.resizeColumnsToContents()
+        for column, padding, minimum in ((0, 12, 52), (2, 24, 72), (3, 24, 80), (4, 24, 120)):
+            self._table.setColumnWidth(column, max(self._table.columnWidth(column) + padding, minimum))
+        header.setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
         self._table.currentCellChanged.connect(self._show_details)
         self._table.itemChanged.connect(self._changed)
         if plugins.inventory:

@@ -54,10 +54,12 @@ class SettingsDialog(QObject):
         self.skip_history = window.findChild(QCheckBox, "skipHistoryCheckBox")
         self.read_paid_events = window.findChild(QCheckBox, "readSuperChatCheckBox")
         self.check_updates = window.findChild(QCheckBox, "checkUpdatesCheckBox")
+        self.auto_start_tts = window.findChild(QCheckBox, "autoStartTtsCheckBox")
         for widget, value in (
             (self.skip_history, config.streaming.skip_history),
             (self.read_paid_events, config.streaming.read_paid_events),
             (self.check_updates, config.application.check_updates),
+            (self.auto_start_tts, config.application.auto_start_tts),
         ):
             widget.setChecked(value)
             widget.stateChanged.connect(lambda _: self.settings_changed.emit())
@@ -94,7 +96,10 @@ class SettingsDialog(QObject):
             dictionary=self.dictionary.read(),
             resources=self.resources.read(),
             application=replace(
-                current.application, check_updates=self.check_updates.isChecked(), plugin_enabled=self.plugins.read()
+                current.application,
+                check_updates=self.check_updates.isChecked(),
+                auto_start_tts=self.auto_start_tts.isChecked(),
+                plugin_enabled=self.plugins.read(),
             ),
         )
         self.save_requested.emit()

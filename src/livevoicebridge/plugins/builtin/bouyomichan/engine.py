@@ -6,27 +6,32 @@ from livevoicebridge.core.speech.models import EngineConfig, Speaker, SpeechCont
 from livevoicebridge.integrations.processes.owned import OwnedProcess
 
 
+def parse_bouyomichan_address(raw: str) -> tuple[str, int]:
+    address = urlparse(raw if "://" in raw else f"tcp://{raw}")
+    if not address.hostname or not address.port:
+        raise ValueError("棒読みちゃんの接続先はhost:portで指定してください。")
+    return (address.hostname, address.port)
+
+
+def probe_bouyomichan(address: tuple[str, int]) -> bool:
+    try:
+        with socket.create_connection(address, timeout=1):
+            return True
+    except OSError:
+        return False
+
+
 class BouyomiChanEngine:
-    def __init__(self, config: EngineConfig):
-        address = urlparse(
-            str(config.settings["url"])
-            if "://" in str(config.settings["url"])
-            else f"tcp://{str(config.settings['url'])}"
-        )
-        if not address.hostname or not address.port:
-            raise ValueError("棒読みちゃんの接続先はhost:portで指定してください。")
-        self._address = (address.hostname, address.port)
-        self._process = OwnedProcess(str(config.settings["executable_path"]))
+    def __init__(self, config: EngineConfig, process: OwnedProcess):
+        self._address = parse_bouyomichan_address(str(config.settings["url"]))
+        self._executable = str(config.settings["executable_path"]).strip()
+        self._process = process
 
     def _probe(self) -> bool:
-        try:
-            with socket.create_connection(self._address, timeout=1):
-                return True
-        except OSError:
-            return False
+        return probe_bouyomichan(self._address)
 
     def ensure_ready(self) -> None:
-        self._process.ensure(self._probe)
+        self._process.ensure(self._executable, self._probe)
 
     def speakers(self) -> tuple[Speaker, ...]:
         return tuple(
@@ -49,4 +54,4 @@ class BouyomiChanEngine:
             connection.sendall(header + content)
 
     def close(self) -> None:
-        self._process.close()
+        """Process lifetime is owned by the provider."""

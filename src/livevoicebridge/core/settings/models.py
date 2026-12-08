@@ -42,6 +42,7 @@ class PresentationConfig:
 class ApplicationConfig:
     check_updates: bool = True
     use_ime: bool = False
+    auto_start_tts: bool = False
     plugin_enabled: tuple[tuple[str, bool], ...] = ()
 
 

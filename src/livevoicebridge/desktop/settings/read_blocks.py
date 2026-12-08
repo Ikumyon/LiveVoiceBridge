@@ -137,14 +137,19 @@ class ReadBlockFrame(QFrame):
             target_index += 1
 
         current_placeholder_idx = layout.indexOf(self.dialog.placeholder)
+        adjusted_index = (
+            target_index - 1
+            if current_placeholder_idx != -1 and current_placeholder_idx < target_index
+            else target_index
+        )
 
-        if current_placeholder_idx == target_index:
+        if current_placeholder_idx == adjusted_index:
             return
 
         if current_placeholder_idx != -1:
             layout.removeWidget(self.dialog.placeholder)
 
-        layout.insertWidget(target_index, self.dialog.placeholder)
+        layout.insertWidget(adjusted_index, self.dialog.placeholder)
         self.dialog.placeholder.show()
         self.dialog.update_read_block_scroll_area_height()
 
@@ -203,12 +208,15 @@ class ReadBlockEditor(QObject):
         self.placeholder = self.dialog_window.findChild(PlaceholderFrame, "readBlockPlaceholder")
         self.placeholder.dialog = self
         self.placeholder.hide()
+        self.read_block_layout.removeWidget(self.placeholder)
 
     def set_read_blocks(self, blocks: object) -> None:
         while self.read_block_layout.count():
             item = self.read_block_layout.takeAt(0)
             widget = item.widget()
-            if widget is not None:
+            if widget is self.placeholder:
+                widget.hide()
+            elif widget is not None:
                 widget.deleteLater()
         for block in normalize_read_blocks(blocks):
             self.add_read_block(block["type"], block.get("value", ""), emit_changed=False)

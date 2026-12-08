@@ -60,6 +60,12 @@ class QwenProvider(Provider):
             QwenConfig(str(config.settings["model_path"]), str(config.settings["device"])) if config else None
         )
 
+    def create(self, config: EngineConfig) -> Qwen3Engine:
+        self.validate(config)
+        if self.runtime.state.phase == "stopped" or self._current != config:
+            self.configure(config)
+        return Qwen3Engine(self.runtime)
+
     def wait_ready(self, cancelled: Event) -> object:
         return self.runtime.wait_ready(cancelled)
 

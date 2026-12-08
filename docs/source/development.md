@@ -168,6 +168,7 @@ Qwen専用Python・推論依存・モデルは配布ビルド時に取得しま�
 
 単一EXE形式による外部一時展開は使用しません。
 WindowsのDLL解析時PATHはPythonとWindowsのディレクトリへ限定します。
+配布ビルド前にPySide6とShibokenの初期化ファイルを確認します。Windowsの配布物では、QtGuiとShibokenのバイナリおよび `qwindows.dll` も検査します。
 同梱検査は必須ファイル・バージョン・サービスソースの一致に加え、
 実行ファイル内の全生成フォームモジュールの収録と、`.ui`・QtUiToolsの不在を確認します。
 

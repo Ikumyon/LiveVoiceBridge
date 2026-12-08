@@ -99,7 +99,9 @@ class SessionService:
         self._monitor.start()
 
     def initialize_plugins(self) -> None:
-        self.plugins.configure(self.settings.current.speech.engine())
+        config = self.settings.current
+        if config.application.auto_start_tts:
+            self.plugins.configure(config.speech.engine())
 
     def engine_changed(self, state: EngineState) -> None:
         self._post(lambda: self._engine_changed(state))
@@ -384,7 +386,12 @@ class SessionService:
 
     def _apply_runtime(self, previous: AppConfig, config: AppConfig) -> None:
         self._publish(SettingsApplied(config, self.settings.revision))
-        self.initialize_plugins()
+        if previous.speech.active_engine != config.speech.active_engine:
+            self.plugins.configure(config.speech.engine() if config.application.auto_start_tts else None)
+        elif config.application.auto_start_tts and (
+            not previous.application.auto_start_tts or previous.speech.engine() != config.speech.engine()
+        ):
+            self.plugins.configure(config.speech.engine())
         if self._pipeline is not None:
             self._pipeline.set_audio_limit(config.resources.audio_mib)
         speech_changed = (
@@ -442,6 +449,7 @@ class SessionService:
         try:
             engine = self._engine_factory(config)
             engine.ensure_ready()
+            self.plugins.wait_ready(config.engine_id, self._shutdown)
             complete(engine.speakers(), "")
         except Exception as exc:
             complete((), str(exc))

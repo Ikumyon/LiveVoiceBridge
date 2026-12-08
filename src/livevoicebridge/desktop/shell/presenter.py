@@ -38,6 +38,7 @@ from livevoicebridge.desktop.comments.model import CommentListModel, CommentRow
 from livevoicebridge.desktop.comments.rendering import (
     COMMENT_LIST_STYLESHEET,
 )
+from livevoicebridge.desktop.comments.scroll import CommentScroll
 from livevoicebridge.desktop.comments.window import CommentWindow
 from livevoicebridge.desktop.events import DesktopEvents
 from livevoicebridge.desktop.monitoring.popup import fixed_metric_catalog
@@ -242,7 +243,11 @@ class ShellPresenter(QObject):
             )
             for event in self.events.take_comments()
         ]
-        self.comment_model.append_batch(rows)
+        if rows:
+            overflow = self.comment_model.rowCount() + len(rows) - self.comment_model.limit
+            self.comment_scroll.before_rows_change(overflow)
+            self.comment_model.append_batch(rows)
+            self.comment_scroll.refresh()
         for row in rows[-self.config.resources.comment_count :]:
             key = row.avatar_key
             if (
@@ -255,7 +260,9 @@ class ShellPresenter(QObject):
                 self.session.request_avatar(key, self.events.avatar_received.emit)
 
     def _apply_resources(self, limits: ResourceLimits) -> None:
+        self.comment_scroll.before_rows_change(self.comment_model.rowCount() - limits.comment_count)
         self.comment_model.set_limit(limits.comment_count)
+        self.comment_scroll.refresh()
         self.events.set_comment_limit(limits.comment_count)
         self.events.set_log_limit(limits.log_lines)
         self.log_text.setMaximumBlockCount(limits.log_lines)
@@ -357,6 +364,7 @@ class ShellPresenter(QObject):
         self.stop_button: QPushButton = self.window.findChild(QPushButton, "stopButton")
         self.clear_log_button: QPushButton = self.window.findChild(QPushButton, "clearLogButton")
         self.test_comment_button: QPushButton = self.window.findChild(QPushButton, "testCommentButton")
+        self.comment_panel: QWidget = self.window.findChild(QWidget, "commentPanel")
         self.comment_list: QListView = self.window.findChild(QListView, "commentListView")
         self.log_text: QPlainTextEdit = self.window.findChild(QPlainTextEdit, "logTextEdit")
         self.status_label: QLabel = self.window.findChild(QLabel, "statusLabel")
@@ -376,7 +384,8 @@ class ShellPresenter(QObject):
         self._comment_timer.setInterval(50)
         self._comment_timer.timeout.connect(self._flush_comments)
         self.comment_list.setStyleSheet(COMMENT_LIST_STYLESHEET)
-        self.comment_list.verticalScrollBar().rangeChanged.connect(self.auto_scroll_to_bottom)
+        latest_button = self.comment_panel.findChild(QToolButton, "commentLatestButton")
+        self.comment_scroll = CommentScroll(self.comment_list, latest_button)
 
     def _setup_toolbar_buttons(self) -> None:
         # PiPボタン・設定ツールボタンの取得
@@ -389,18 +398,12 @@ class ShellPresenter(QObject):
             self.popout_button.setText("")
             self.popout_button.setIconSize(QSize(24, 24))
 
-    def auto_scroll_to_bottom(self, min_val: int, max_val: int) -> None:
-        bar = self.comment_list.verticalScrollBar()
-        current_val = bar.value()
-        page_step = bar.pageStep()
-        if max_val - current_val < page_step + 100:
-            bar.setValue(max_val)
-
     def clear_all_logs(self) -> None:
         self.log_text.clear()
         self.events.take_logs()
         self.events.take_comments()
         self.comment_model.clear()
+        self.comment_scroll.jump_to_latest()
 
     # ------------------------------------------------------------------ PiP --
 
@@ -412,10 +415,10 @@ class ShellPresenter(QObject):
             return
         self._comment_tab_layout = comment_tab.layout()
 
-        # QListView をタブから取り外す
+        # 一覧と最新コメントボタンをまとめて移動する
         if self._comment_tab_layout is not None:
-            self._comment_tab_layout.removeWidget(self.comment_list)
-            self.comment_list.setParent(None)
+            self._comment_tab_layout.removeWidget(self.comment_panel)
+            self.comment_panel.setParent(None)
 
         if TV_ICON_FILE.exists():
             self._comment_placeholder_icon.setPixmap(render_svg(TV_ICON_FILE, self.window, 64))
@@ -426,7 +429,7 @@ class ShellPresenter(QObject):
         if PIP_ON_ICON_FILE.exists() and self.popout_button is not None:
             self.popout_button.setIcon(load_svg_icon(PIP_ON_ICON_FILE, self.popout_button))
 
-        # PiPウィンドウを生成して QListView を渡す
+        # PiPウィンドウにコメント欄を渡す
         if self.comment_window is None:
             self.comment_window = CommentWindow(self.config.presentation)
             self.comment_window.installEventFilter(self)
@@ -437,7 +440,7 @@ class ShellPresenter(QObject):
         self.comment_window.header_opacity = presentation.header_opacity
         self.comment_window.border_opacity = presentation.border_opacity
         self.comment_window.apply_metrics_settings(_popup_metrics_payload(presentation.popup_metrics))
-        self.comment_window.attach_list_widget(self.comment_list)
+        self.comment_window.attach_comments(self.comment_panel, self.comment_list)
 
         # 保存済みの位置・サイズがあれば復元
         x = presentation.window_x
@@ -448,12 +451,12 @@ class ShellPresenter(QObject):
         if x is not None and y is not None:
             self.comment_window.move(x, y)
         self.comment_window.show()
+        self.comment_scroll.refresh()
 
     def _disable_popout(self) -> None:
         """コメントをPiPウィンドウからタブに戻す。"""
         if self.comment_window is not None:
-            # QListView をウィンドウから取り外す
-            self.comment_window.detach_list_widget(self.comment_list)
+            self.comment_window.detach_comments()
             self.comment_window.hide()
 
         # プレースホルダーを削除して QListView をタブに戻す
@@ -461,8 +464,10 @@ class ShellPresenter(QObject):
             self._comment_placeholder.hide()
 
         if self._comment_tab_layout is not None:
-            self._comment_tab_layout.addWidget(self.comment_list)
+            self._comment_tab_layout.insertWidget(0, self.comment_panel)
+            self.comment_panel.show()
             self._comment_tab_layout = None
+        self.comment_scroll.refresh()
 
         # PiPボタンのアイコンをオフ（2）状態に戻す
         if PIP_OFF_ICON_FILE.exists() and self.popout_button is not None:

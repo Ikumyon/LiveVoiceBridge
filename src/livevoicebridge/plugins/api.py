@@ -22,6 +22,7 @@ class PluginContext:
         decode_wav: Callable[[bytes, SpeechControls, int], AudioData],
         save_config: Callable[[str, dict, int | None], None],
         publish_state: Callable[[EngineState], None],
+        notify: Callable[[str], None] | None = None,
     ):
         self.id = plugin_id
         self.root = root
@@ -30,6 +31,7 @@ class PluginContext:
         self.decode_wav = decode_wav
         self.save_config = lambda values, generation=None: save_config(plugin_id, values, generation)
         self._publish_state = publish_state
+        self.notify = notify or (lambda message: self.logger.info("%s", message))
         self.provider: TtsProvider | None = None
         self.settings_page: Callable[[QWidget, Callable[[], EngineConfig]], SettingsPage] | None = None
         self._callbacks: list[Callable[[], None]] = []

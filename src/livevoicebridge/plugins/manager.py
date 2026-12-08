@@ -28,7 +28,7 @@ from livevoicebridge.plugins.contracts import (
 )
 from livevoicebridge.plugins.executable import executable_provider
 
-BUILTINS = ("voicevox", "coeiroink", "bouyomichan", "qwen3")
+BUILTINS = ("voicevox", "voicevox_nemo", "coeiroink", "bouyomichan", "qwen3")
 logger = logging.getLogger(__name__)
 
 
@@ -156,7 +156,15 @@ class PluginManager:
                 if not data.resolve().is_relative_to(self.root):
                     raise ValueError("プラグイン保存先がポータブル配置先の外を指しています。")
                 data.mkdir(parents=True, exist_ok=True)
-                context = PluginContext(info.id, info.root, data, decode_wav, self.save_config, self.publish_state)
+                context = PluginContext(
+                    info.id,
+                    info.root,
+                    data,
+                    decode_wav,
+                    self.save_config,
+                    self.publish_state,
+                    self.notify,
+                )
                 if info.kind == "python":
                     if info.builtin:
                         module = importlib.import_module(f"livevoicebridge.plugins.builtin.{info.id}.entry")
@@ -297,9 +305,9 @@ class PluginManager:
         provider.validate(config)
         return provider.create(config)
 
-    def configure(self, config: EngineConfig) -> None:
+    def configure(self, config: EngineConfig | None) -> None:
         for key, provider in self.providers.items():
-            provider.configure(config if key == config.engine_id else None)
+            provider.configure(config if config is not None and key == config.engine_id else None)
 
     def wait_ready(self, identifier: str, cancelled):
         return self.require(identifier).wait_ready(cancelled)

@@ -4,7 +4,7 @@ from dataclasses import replace
 
 from PySide6.QtCore import QEvent, QPoint, QRect, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QPainter
-from PySide6.QtWidgets import QPushButton, QSplitter, QWidget
+from PySide6.QtWidgets import QListView, QPushButton, QSplitter, QWidget
 
 from livevoicebridge.core.settings.models import PresentationConfig
 from livevoicebridge.core.telemetry.models import MetricFrame
@@ -53,7 +53,7 @@ class CommentWindow(QWidget):
         self.metrics_panel.visibility_changed.connect(self._refresh_metrics_visibility)
         self.content_splitter.splitterMoved.connect(self._on_splitter_moved)
 
-        self._attached_list_widget: QWidget | None = None
+        self._comment_panel: QWidget | None = None
         self._applying_splitter_layout = False
         popup = presentation.popup_metrics
         self._metrics_settings: dict[str, object] = {
@@ -77,37 +77,29 @@ class CommentWindow(QWidget):
         self._resize_edges: set[str] = set()
         self._start_geometry: QRect | None = None
         self._start_mouse_pos: QPoint | None = None
-        self._filtered_list_widget: QWidget | None = None
-        self._filtered_list_viewport: QWidget | None = None
+        self._comment_list: QListView | None = None
         self.MIN_WIDTH = 200
         self.MIN_HEIGHT = 200
         self.RESIZE_MARGIN = 8
         self.setMinimumSize(self.MIN_WIDTH, self.MIN_HEIGHT)
         self.update_header_style()
 
-    def attach_list_widget(self, list_widget: QWidget) -> None:
-        """QListView をこのウィンドウのレイアウトに組み込む。"""
-        self._attached_list_widget = list_widget
+    def attach_comments(self, panel: QWidget, comment_list: QListView) -> None:
+        self._comment_panel = panel
+        self._comment_list = comment_list
         self._configure_splitter()
-        list_widget.setMouseTracking(True)
-        list_widget.installEventFilter(self)
-        self._filtered_list_widget = list_widget
+        for widget in (comment_list, comment_list.viewport()):
+            widget.setMouseTracking(True)
+            widget.installEventFilter(self)
 
-        viewport = getattr(list_widget, "viewport", lambda: None)()
-        if viewport is not None:
-            viewport.setMouseTracking(True)
-            viewport.installEventFilter(self)
-            self._filtered_list_viewport = viewport
-
-    def detach_list_widget(self, list_widget: QWidget) -> None:
-        """QListView をこのウィンドウのレイアウトから取り外す。"""
-        if self._filtered_list_viewport is not None:
-            self._filtered_list_viewport.removeEventFilter(self)
-            self._filtered_list_viewport = None
-        self._filtered_list_widget = None
-        list_widget.removeEventFilter(self)
-        self._attached_list_widget = None
-        list_widget.setParent(None)
+    def detach_comments(self) -> None:
+        if self._comment_list is not None:
+            self._comment_list.viewport().removeEventFilter(self)
+            self._comment_list.removeEventFilter(self)
+            self._comment_list = None
+        if self._comment_panel is not None:
+            self._comment_panel.setParent(None)
+            self._comment_panel = None
 
     def apply_metrics_settings(self, settings: dict | None = None) -> None:
         """PiPメトリクスの表示モード・配置・分割比率を反映する。"""
@@ -145,19 +137,19 @@ class CommentWindow(QWidget):
         self._applying_splitter_layout = True
         self.content_splitter.setOrientation(orientation)
         widgets = [self.metrics_panel]
-        if self._attached_list_widget is not None:
-            widgets.append(self._attached_list_widget)
+        if self._comment_panel is not None:
+            widgets.append(self._comment_panel)
         for widget in widgets:
             widget.setParent(None)
 
         metrics_first = placement in {"top", "left"}
         if metrics_first:
             self.content_splitter.addWidget(self.metrics_panel)
-            if self._attached_list_widget is not None:
-                self.content_splitter.addWidget(self._attached_list_widget)
+            if self._comment_panel is not None:
+                self.content_splitter.addWidget(self._comment_panel)
         else:
-            if self._attached_list_widget is not None:
-                self.content_splitter.addWidget(self._attached_list_widget)
+            if self._comment_panel is not None:
+                self.content_splitter.addWidget(self._comment_panel)
             self.content_splitter.addWidget(self.metrics_panel)
 
         self._refresh_metrics_visibility(self.metrics_panel.has_visible_metrics())
@@ -166,13 +158,13 @@ class CommentWindow(QWidget):
 
     def _refresh_metrics_visibility(self, visible: bool) -> None:
         self.metrics_panel.setVisible(visible)
-        if self._attached_list_widget is not None:
-            self._attached_list_widget.setVisible(True)
+        if self._comment_panel is not None:
+            self._comment_panel.setVisible(True)
         if visible:
             self._layout_timer.start(0)
 
     def _apply_splitter_ratio(self) -> None:
-        if self.metrics_panel.isHidden() or self._attached_list_widget is None:
+        if self.metrics_panel.isHidden() or self._comment_panel is None:
             return
         placement = self._metrics_settings.get("placement", "top")
         ratio_key = "vertical_ratio" if placement in {"top", "bottom"} else "horizontal_ratio"

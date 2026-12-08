@@ -5,19 +5,24 @@ from livevoicebridge.integrations.native.audio import decode_response
 from livevoicebridge.integrations.processes.owned import OwnedProcess
 
 
+def probe_voicevox(url: str) -> bool:
+    try:
+        return requests.get(f"{url.rstrip('/')}/speakers", timeout=(1, 1)).ok
+    except requests.RequestException:
+        return False
+
+
 class VoicevoxEngine:
-    def __init__(self, config: EngineConfig):
+    def __init__(self, config: EngineConfig, process: OwnedProcess):
         self._url = str(config.settings["url"]).rstrip("/")
-        self._process = OwnedProcess(str(config.settings["executable_path"]))
+        self._executable = str(config.settings["executable_path"]).strip()
+        self._process = process
 
     def _probe(self) -> bool:
-        try:
-            return requests.get(f"{self._url}/speakers", timeout=(1, 1)).ok
-        except requests.RequestException:
-            return False
+        return probe_voicevox(self._url)
 
     def ensure_ready(self) -> None:
-        self._process.ensure(self._probe)
+        self._process.ensure(self._executable, self._probe)
 
     def speakers(self) -> tuple[Speaker, ...]:
         response = requests.get(f"{self._url}/speakers", timeout=(2, 5))
@@ -56,4 +61,4 @@ class VoicevoxEngine:
         return decode_response(response, controls, max_bytes)
 
     def close(self) -> None:
-        self._process.close()
+        """Process lifetime is owned by the provider."""

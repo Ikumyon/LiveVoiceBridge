@@ -1,8 +1,9 @@
+from livevoicebridge.integrations.processes.owned import OwnedProcess
 from livevoicebridge.plugins.api import PluginContext
 from livevoicebridge.plugins.contracts import EngineCapabilities, EngineConfig, SettingField
 from livevoicebridge.plugins.provider import Provider
 
-from .engine import VoicevoxEngine
+from .engine import VoicevoxEngine, probe_voicevox
 
 FIELDS = (
     SettingField("url", "接続URL", default="http://127.0.0.1:50021"),
@@ -23,6 +24,26 @@ CAPABILITIES = EngineCapabilities(
 
 
 class HttpProvider(Provider):
+    def __init__(
+        self,
+        context: PluginContext,
+        identifier: str,
+        name: str,
+        capabilities: EngineCapabilities,
+        fields: tuple[SettingField, ...],
+        speaker: str = "0",
+    ):
+        self._context = context
+        self._process = OwnedProcess()
+        super().__init__(
+            identifier,
+            name,
+            capabilities,
+            fields,
+            lambda config: VoicevoxEngine(config, self._process),
+            speaker,
+        )
+
     def validate(self, config: EngineConfig) -> None:
         super().validate(config)
         if not str(config.settings["url"]).startswith(("http://", "https://")):
@@ -30,6 +51,17 @@ class HttpProvider(Provider):
         if int(config.speaker_id) < 0:
             raise ValueError("話者IDが不正です。")
 
+    def configure(self, config: EngineConfig | None) -> None:
+        if config is None:
+            self._process.close()
+            return
+        url = str(config.settings["url"]).rstrip("/")
+        executable = str(config.settings["executable_path"]).strip()
+        self._process.start_async(executable, lambda: probe_voicevox(url), self._context.notify, self.name)
+
+    def close(self) -> None:
+        self._process.close()
+
 
 def register(context: PluginContext) -> None:
-    context.register(HttpProvider("voicevox", "VOICEVOX", CAPABILITIES, FIELDS, VoicevoxEngine, "1"))
+    context.register(HttpProvider(context, "voicevox", "VOICEVOX", CAPABILITIES, FIELDS, "1"))
